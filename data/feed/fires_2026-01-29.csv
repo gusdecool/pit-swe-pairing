@@ -1,0 +1,5 @@
+latitude,longitude,acq_date,acq_time,satellite,confidence,frp,version
+-10.0217,90.2379,2026-01-27,1140,Terra,85,11.4,6.1NRT
+-10.1460,90.3425,2026-01-27,1641,Aqua,89,26.7,6.1NRT
+-10.1463,90.3555,2026-01-27,2337,Terra,65,53.0,6.1NRT
+-10.0779,90.2137,2026-01-28,1436,Terra,93,51.2,6.1NRT
