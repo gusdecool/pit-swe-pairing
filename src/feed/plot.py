@@ -40,7 +40,8 @@ so that months with fewer days can be compared.</p>
 months or quarters in several years, and the feed holds about three months: the last 6 days of 2025 and most of the
 first quarter of 2026.</p>
 <ul>
-<li>Do January, February and March differ in daily count? No clear difference (p = {feed['daily_by_month'].pvalue:.2f}).</li>
+<li>Do January, February and March differ in daily count? No clear difference
+(p = {feed['daily_by_month'].pvalue:.2f}).</li>
 <li>Does the daily count rise or fall over time? rho = {feed['trend'].statistic:.2f},
 p = {feed['trend'].pvalue:.2f}.</li>
 </ul>
