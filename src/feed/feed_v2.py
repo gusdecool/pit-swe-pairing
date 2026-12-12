@@ -36,11 +36,12 @@ def load_downloads(feed_dir: Path = FEED_DIR) -> pd.DataFrame:
 def rebuild_fire_incidents(feed_dir: Path = FEED_DIR) -> tuple[pd.DataFrame, pd.Series]:
     """Rebuild the correct fire data for the project from the downloaded files.
 
-    Returns each detection once (from its latest download) and the number per day.
+    Returns each detection once (highest confidence, then latest download) and the number per day.
     A day that no download covers is missing (NA), which is different from a day with 0 fires.
     """
     downloads = [download_date(f) for f in sorted(feed_dir.glob("fires_*.csv"))]
-    rows = load_downloads(feed_dir).drop_duplicates(KEY, keep="last")
+    # Of the copies of a detection, keep the highest confidence; on a tie, the latest download.
+    rows = load_downloads(feed_dir).sort_values(["confidence", "downloaded"]).drop_duplicates(KEY, keep="last")
     detections = rows.drop(columns="downloaded").sort_values(KEY, ignore_index=True)
 
     days = pd.date_range(detections.acq_date.min(), max(downloads))

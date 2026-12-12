@@ -21,6 +21,17 @@ def test_repeated_detections_count_once(tmp_path):
     assert daily.tolist() == [1, 0]
 
 
+def test_duplicate_keeps_highest_confidence_then_latest_download(tmp_path):
+    row = "-10.1,90.2,2026-01-01,0615,Terra,{},{},6.1NRT"
+    download(tmp_path, "2026-01-01", row.format(90, 1.0))
+    download(tmp_path, "2026-01-02", row.format(90, 2.0))
+    download(tmp_path, "2026-01-03", row.format(50, 3.0))
+
+    detections, _ = rebuild_fire_incidents(tmp_path)
+
+    assert detections[["confidence", "frp"]].values.tolist() == [[90, 2.0]]
+
+
 def test_days_no_download_covers_are_missing_not_zero(tmp_path):
     download(tmp_path, "2026-01-01", "-10.1,90.2,2026-01-01,0615,Terra,90,10.0,6.1NRT")
     download(tmp_path, "2026-01-15")

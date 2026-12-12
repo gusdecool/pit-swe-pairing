@@ -6,23 +6,12 @@ from pathlib import Path
 
 import pandas as pd
 
+from feed.feed_v2 import FEED_DIR, download_date, rebuild_fire_incidents
+
 ROOT = Path(__file__).resolve().parent.parent
-KEY = ["acq_date", "acq_time", "satellite", "latitude", "longitude"]
 # Lowest FRP in MW, dot color (warm, to stand out on blue water) and legend label.
 BINS = [(0, "#f5a623", "under 15 MW"), (15, "#eb6834", "15 to 30 MW"),
         (30, "#c62f2f", "30 to 45 MW"), (45, "#6e0f14", "45 MW and over")]
-
-
-def feed_files() -> list[Path]:
-    """Return the daily download files, oldest first."""
-    return sorted((ROOT / "data" / "feed").glob("fires_*.csv"))
-
-
-def load_detections() -> pd.DataFrame:
-    """Return one row per detection; the daily files repeat each one for up to 7 days."""
-    files = feed_files()
-    rows = pd.concat([pd.read_csv(f, dtype={"acq_time": str}) for f in files], ignore_index=True)
-    return rows.drop_duplicates(KEY).sort_values(KEY)
 
 
 def build_days(df: pd.DataFrame, downloads: list[date]) -> list[dict]:
@@ -49,8 +38,8 @@ def build_days(df: pd.DataFrame, downloads: list[date]) -> list[dict]:
 
 def main() -> None:
     """Write map/index.html with the current detections embedded."""
-    downloads = [date.fromisoformat(f.stem.removeprefix("fires_")) for f in feed_files()]
-    days = build_days(load_detections(), downloads)
+    downloads = [download_date(f) for f in FEED_DIR.glob("fires_*.csv")]
+    days = build_days(rebuild_fire_incidents()[0], downloads)
     template = (ROOT / "map" / "template.html").read_text(encoding="utf-8")
     page = template.replace("__DAYS__", json.dumps(days)).replace("__BINS__", json.dumps(BINS))
     out = ROOT / "map" / "index.html"
