@@ -1,6 +1,6 @@
 import pandas as pd
 
-from feed.feed_v2 import full_years, period_correlation, rebuild_fire_incidents
+from feed.feed_v2 import period_summary, rebuild_fire_incidents
 
 HEADER = "latitude,longitude,acq_date,acq_time,satellite,confidence,frp,version\n"
 
@@ -31,11 +31,12 @@ def test_days_no_download_covers_are_missing_not_zero(tmp_path):
     assert daily["2026-01-09"] == 0
 
 
-def test_period_correlation_finds_quarters_that_move_together():
-    days = pd.date_range("2017-01-01", "2025-12-31")
-    history = pd.Series([day.year - 2016 if day.month in (1, 4) and day.day == 1 else 0 for day in days], index=days)
+def test_period_summary_leaves_days_without_data_out_of_the_average():
+    days = pd.date_range("2026-01-31", "2026-02-02")
+    daily = pd.Series([2, pd.NA, 4], index=days, dtype="Int64")
 
-    rho, p = period_correlation(full_years(history, "QS")[[1, 2]])
+    table = period_summary(daily, "M")
 
-    assert rho.loc[1, 2] == 1
-    assert p.loc[1, 2] < 0.05
+    assert table.days_with_data.tolist() == [1, 1]
+    assert table.calendar_days.tolist() == [31, 28]
+    assert table.per_day.tolist() == [2.0, 4.0]

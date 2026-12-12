@@ -14,7 +14,6 @@ from feed.plot import write_report
 
 ROOT = Path(__file__).resolve().parents[2]
 FEED_DIR = ROOT / "data" / "feed"
-HISTORY_FILE = ROOT / "data" / "fire" / "daily_fire_counts.csv"
 KEY = ["acq_date", "acq_time", "satellite", "latitude", "longitude"]
 # Explicit types, so that a header-only file does not turn every column into a generic one.
 DTYPES = {"latitude": float, "longitude": float, "acq_date": str, "acq_time": str, "satellite": str,
@@ -51,87 +50,51 @@ def rebuild_fire_incidents(feed_dir: Path = FEED_DIR) -> tuple[pd.DataFrame, pd.
     return detections, daily.rename("count")
 
 
-def load_history(path: Path = HISTORY_FILE) -> pd.Series:
-    """Return the long daily fire counts. This is a separate dataset that does not match the feed."""
-    return pd.read_csv(path, parse_dates=["day"]).set_index("day")["count"]
+def period_summary(daily: pd.Series, freq: str) -> pd.DataFrame:
+    """Total the daily counts per month ("M") or quarter ("Q").
+
+    Gives the calendar days in the period, the days with data, the detections and the mean per day with data.
+    """
+    grouped = daily.groupby(daily.index.to_period(freq))
+    table = pd.DataFrame({"days_with_data": grouped.count(), "detections": grouped.sum()})
+    table.insert(0, "calendar_days", [(period.end_time - period.start_time).days + 1 for period in table.index])
+    table["per_day"] = table.detections.astype(float) / table.days_with_data
+    return table
 
 
 def feed_statistics(detections: pd.DataFrame, daily: pd.Series) -> dict:
-    """Summarise the feed and test whether the daily count or the confidence differs between groups."""
+    """Summarise the feed and test whether the daily count changes by month or over time."""
     known = daily.dropna().astype(int)
+    # December is left out of the month test: the feed only holds its last 6 days.
     months = [counts for _, counts in known["2026-01-01":].groupby(known["2026-01-01":].index.month)]
     satellites = [group.confidence for _, group in detections.groupby("satellite")]
     return {
         "detections": len(detections),
         "daily": stats.describe(known.to_numpy()),
-        "frp_confidence": stats.spearmanr(detections.frp, detections.confidence),
-        "satellite_confidence": stats.mannwhitneyu(*satellites),
+        "month": period_summary(daily, "M"),
+        "quarter": period_summary(daily, "Q"),
         "daily_by_month": stats.kruskal(*months),
+        "trend": stats.spearmanr(np.arange(len(daily))[daily.notna()], known),
+        "satellite_confidence": stats.mannwhitneyu(*satellites),
+        "frp_confidence": stats.spearmanr(detections.frp, detections.confidence),
     }
-
-
-def full_years(history: pd.Series, rule: str) -> pd.DataFrame:
-    """Return totals as a year x period table (rule "MS" for months, "QS" for quarters), complete years only."""
-    complete = history.groupby(history.index.year).filter(lambda year: len(year) >= 365)
-    totals = complete.resample(rule).sum()
-    period = totals.index.month if rule == "MS" else totals.index.quarter
-    return pd.DataFrame({"year": totals.index.year, "period": period, "count": totals.to_numpy()}).pivot(
-        index="year", columns="period", values="count")
-
-
-def period_correlation(table: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Spearman correlation between periods across years, with p-values corrected for testing many pairs.
-
-    Returns (rho, adjusted p); the diagonal of the p table is NaN.
-    """
-    rho = table.corr(method="spearman")
-    pairs = [(a, b) for i, a in enumerate(table.columns) for b in table.columns[i + 1:]]
-    raw = [stats.spearmanr(table[a], table[b]).pvalue for a, b in pairs]
-    adjusted = pd.DataFrame(np.nan, index=rho.index, columns=rho.columns)
-    for (a, b), p in zip(pairs, stats.false_discovery_control(raw)):
-        adjusted.loc[a, b] = adjusted.loc[b, a] = p
-    return rho, adjusted
-
-
-def anomaly_correlation(history: pd.Series, lags: tuple[int, ...] = (1, 2, 3)) -> dict:
-    """Test whether an unusually busy month is followed by another one, once the usual season is removed."""
-    monthly = history.resample("MS").sum()
-    anomaly = monthly - monthly.groupby(monthly.index.month).transform("mean")
-    return {lag: stats.spearmanr(anomaly.iloc[:-lag], anomaly.iloc[lag:]) for lag in lags}
-
-
-def history_statistics(history: pd.Series) -> dict:
-    """Seasonality and correlation results for months and quarters."""
-    result = {}
-    for name, rule in (("month", "MS"), ("quarter", "QS")):
-        table = full_years(history, rule)
-        rho, p = period_correlation(table)
-        result[name] = {"table": table, "season": stats.kruskal(*[table[c] for c in table]), "rho": rho, "p": p}
-    result["lags"] = anomaly_correlation(history)
-    return result
 
 
 def main() -> None:
     """Print the statistics and write the plots."""
     detections, daily = rebuild_fire_incidents()
     feed = feed_statistics(detections, daily)
-    print(f"Feed: {feed['detections']} detections; per covered day mean {feed['daily'].mean:.2f}, "
+    print(f"Feed: {feed['detections']} detections; per day with data mean {feed['daily'].mean:.2f}, "
           f"max {feed['daily'].minmax[1]}; days without data {int(daily.isna().sum())}")
-    print(f"  daily count differs between Jan, Feb, Mar: p={feed['daily_by_month'].pvalue:.2f}")
-    print(f"  confidence differs between satellites:     p={feed['satellite_confidence'].pvalue:.2f}")
-    print(f"  FRP vs confidence: rho={feed['frp_confidence'].statistic:.2f}, p={feed['frp_confidence'].pvalue:.2f}")
-
-    history = history_statistics(load_history())
     for name in ("month", "quarter"):
-        part = history[name]
-        significant = int((part["p"] < 0.05).sum().sum() // 2)
-        print(f"History, {name}: season effect p={part['season'].pvalue:.1g}; "
-              f"{significant} of {len(part['rho']) * (len(part['rho']) - 1) // 2} pairs correlate (adjusted p<0.05)")
-    for lag, r in history["lags"].items():
-        print(f"  unusual month vs {lag} month(s) later: rho={r.statistic:.2f}, p={r.pvalue:.3g}")
+        print(f"\nBy {name}:\n{feed[name].round(2).to_string()}")
+    print(f"\ndaily count differs between Jan, Feb, Mar: p={feed['daily_by_month'].pvalue:.2f}")
+    print(f"daily count trend over time: rho={feed['trend'].statistic:.2f}, p={feed['trend'].pvalue:.2f}")
+    print(f"confidence differs between satellites:     p={feed['satellite_confidence'].pvalue:.2f}")
+    print(f"FRP vs confidence: rho={feed['frp_confidence'].statistic:.2f}, p={feed['frp_confidence'].pvalue:.2f}")
 
     out = ROOT / "map" / "stats.html"
-    write_report(history, out)
+    write_report(feed, out)
     print(f"Plots -> {out}")
 
 
