@@ -1,13 +1,21 @@
-"""Print every row of every download in data/feed. Run with `python -m feed.data_exploration`."""
+"""Load every CSV in data/feed with pandas and print it. Run with `python -m feed.data_exploration`."""
 
-from feed.feed_v2 import load_downloads
+from pathlib import Path
+
+import pandas as pd
+
+FEED_DIR = Path(__file__).resolve().parents[2] / "data" / "feed"
 
 
 def main() -> None:
-    """Print all rows, repeats included, with the date of the file each row came from."""
-    rows = load_downloads()
-    print(rows.to_string())
-    print(f"\n{len(rows)} rows from {rows.downloaded.nunique()} files with data")
+    """Print all rows of all files, repeats included, with the file each row came from."""
+    files = sorted(FEED_DIR.glob("*.csv"))
+    # acq_time stays text so that 0301 does not lose its leading zero.
+    frames = [pd.read_csv(file, dtype={"acq_time": str}).assign(file=file.name) for file in files]
+    data = pd.concat(frames, ignore_index=True)
+
+    print(data.to_string())
+    print(f"\n{len(data)} rows from {len(files)} files")
 
 
 if __name__ == "__main__":
