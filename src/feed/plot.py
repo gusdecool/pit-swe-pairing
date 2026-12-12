@@ -58,8 +58,11 @@ def write_report(history: dict, out: Path) -> None:
                         f"<h2>Correlation between {name}s across years</h2>{heatmap(part['rho'], part['p'], labels)}")
     out.parent.mkdir(exist_ok=True)
     out.write_text(f"""<!doctype html><meta charset="utf-8"><title>Fire seasonality</title><style>{STYLE}</style>
-<h1>Fires by month and quarter, {years}</h1>
-<p>Source: data/fire/daily_fire_counts.csv. In the tables, red means two periods rise and fall together across years,
+<h1>Long-term fire history by month and quarter, {years}</h1>
+<p><strong>This page does not use the 2026 download files in data/feed.</strong> Those cover only about three months,
+too short to compare months or quarters across years. The source is data/fire/daily_fire_counts.csv (November 2016 to
+October 2026); only complete calendar years are used.</p>
+<p>In the tables, red means two periods rise and fall together across years,
 blue means they move in opposite directions. Outlined cells pass the significance test (adjusted p below 0.05).
 With only {len(month['table'])} years, weak relationships cannot be detected.</p>
 {"".join(sections)}""", encoding="utf-8")
