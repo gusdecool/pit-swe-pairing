@@ -41,3 +41,12 @@ will help.
 - `src/fire/`, `tests/fire/`, `data/fire/`: problem 2.
 
 All data is made up.
+
+## Feed report
+
+```bash
+python -m feed.report data/feed --output output
+```
+
+Writes `processed_file.csv` (fires per day), `file_missing_date.csv` (missing daily files) and `date_missing.csv`
+(days with no data) to the output directory. The rules are in `docs/specs/feed.md`.
